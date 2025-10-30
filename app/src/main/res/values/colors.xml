@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+
+    <!-- Spotify Palette -->
+    <color name="spotify_black">#121212</color>
+    <color name="spotify_surface">#1E1E1E</color>
+    <color name="spotify_green">#1DB954</color>
+    <color name="spotify_white">#FFFFFF</color>
+    <color name="spotify_light_gray">#B3FFFFFF</color>
+    <color name="spotify_divider">#2A2A2A</color>
+
+    <!-- MIGRATED TO THEMES.XML - KEEPING FOR REFERENCE IF NEEDED -->
+    <color name="dark_background">@color/spotify_black</color>
+    <color name="dark_surface">@color/spotify_surface</color>
+    <color name="dark_primary">@color/spotify_green</color>
+    <color name="dark_on_primary">@color/spotify_white</color>
+    <color name="dark_on_surface">@color/spotify_light_gray</color>
+    <color name="dark_on_background">@color/spotify_white</color>
+    <color name="divider_color">@color/spotify_divider</color>
+</resources>

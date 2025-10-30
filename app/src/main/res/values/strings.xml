@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">mp3</string>
+    <string name="album_art_description">Album art of the current track</string>
+</resources>

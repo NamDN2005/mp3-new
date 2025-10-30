@@ -1,0 +1,20 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Base application theme. -->
+    <style name="Theme.Mp3" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <!-- Primary brand color (Spotify Green) -->
+        <item name="colorPrimary">#1DB954</item>
+        <item name="colorOnPrimary">@color/white</item>
+        <!-- Secondary brand color. -->
+        <item name="colorSecondary">#1DB954</item>
+        <item name="colorOnSecondary">@color/white</item>
+        <!-- Background colors (Spotify Black) -->
+        <item name="android:colorBackground">#121212</item>
+        <item name="colorSurface">#1E1E1E</item> 
+        <!-- Text colors -->
+        <item name="android:textColor">@color/white</item>
+        <item name="colorOnBackground">@color/white</item>
+        <item name="colorOnSurface">#B3FFFFFF</item> <!-- Lighter text for secondary info -->
+        <!-- Status bar color. -->
+        <item name="android:statusBarColor">?attr/android:colorBackground</item>
+    </style>
+</resources>
