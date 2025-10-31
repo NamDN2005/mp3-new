@@ -31,7 +31,7 @@
         android:textAppearance="@style/TextAppearance.MaterialComponents.Body1"
         android:textColor="?attr/colorOnBackground"
         app:layout_constraintBottom_toTopOf="@+id/track_artist"
-        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintEnd_toStartOf="@+id/track_options_menu"
         app:layout_constraintStart_toEndOf="@+id/track_album_art"
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintVertical_chainStyle="packed"
@@ -50,6 +50,18 @@
         app:layout_constraintStart_toStartOf="@+id/track_title"
         app:layout_constraintTop_toBottomOf="@+id/track_title"
         tools:text="Artist Name" />
+
+    <ImageButton
+        android:id="@+id/track_options_menu"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="Track options"
+        android:src="@android:drawable/ic_menu_more"
+        app:tint="?attr/colorOnSurface"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
 
     <View
         android:id="@+id/divider"
