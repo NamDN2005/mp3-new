@@ -1,10 +1,14 @@
+
 package com.example.mp3;
 
 import android.content.ComponentName;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.widget.ImageButton;
 import android.widget.ImageView;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -12,58 +16,90 @@ import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.Player;
+import androidx.media3.common.MediaMetadata;
 import androidx.media3.session.MediaController;
 import androidx.media3.session.SessionToken;
-import androidx.media3.ui.PlayerView;
 
 import com.bumptech.glide.Glide;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.MoreExecutors;
 
 import java.util.ArrayList;
+import java.util.Locale;
+import java.util.Objects;
 
 public class PlayerActivity extends AppCompatActivity {
 
     private MediaController mediaController;
-    private ArrayList<Track> tracks;
+    private ArrayList<Track> trackQueue = new ArrayList<>();
     private int currentTrackIndex;
 
-    private PlayerView playerView;
     private ImageView albumArtImageView;
     private TextView trackTitleTextView;
     private TextView trackArtistTextView;
-    private ImageButton favoriteButton;
+    private SeekBar playerSeekBar;
+    private TextView currentTimeTextView;
+    private TextView totalTimeTextView;
+    private ImageButton shuffleButton;
+    private ImageButton previousButton;
+    private ImageButton playPauseButton;
+    private ImageButton nextButton;
+    private ImageButton repeatButton;
+    private ImageButton minimizePlayerButton;
 
-    private FavoritesManager favoritesManager;
     private RecentsManager recentsManager;
+
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private Runnable updateProgressAction;
+
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_player);
 
-        favoritesManager = new FavoritesManager(this);
         recentsManager = new RecentsManager(this);
 
-        playerView = findViewById(R.id.player_view);
+        // Initialize views
         albumArtImageView = findViewById(R.id.album_art_image_view);
         trackTitleTextView = findViewById(R.id.player_track_title);
         trackArtistTextView = findViewById(R.id.player_track_artist);
-        favoriteButton = findViewById(R.id.favorite_button);
+        playerSeekBar = findViewById(R.id.player_seek_bar);
+        currentTimeTextView = findViewById(R.id.player_current_time);
+        totalTimeTextView = findViewById(R.id.player_total_time);
+        shuffleButton = findViewById(R.id.shuffle_button);
+        previousButton = findViewById(R.id.previous_button);
+        playPauseButton = findViewById(R.id.play_pause_button);
+        nextButton = findViewById(R.id.next_button);
+        repeatButton = findViewById(R.id.repeat_button);
+        minimizePlayerButton = findViewById(R.id.minimize_player_button);
 
-        // The activity might be opened without intent extras if coming from a notification
         if (getIntent().hasExtra("tracks")) {
-            tracks = (ArrayList<Track>) getIntent().getSerializableExtra("tracks");
+            ArrayList<Track> tracks = (ArrayList<Track>) getIntent().getSerializableExtra("tracks");
+            if (tracks != null) {
+                trackQueue.clear();
+                trackQueue.addAll(tracks);
+            }
             currentTrackIndex = getIntent().getIntExtra("currentTrackIndex", 0);
         }
 
-        setupFavoriteButtonListener();
+        setupButtonClickListeners();
     }
 
     @Override
     protected void onStart() {
         super.onStart();
         initializeMediaController();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        handler.removeCallbacks(updateProgressAction);
+        if (mediaController != null) {
+            mediaController.release();
+            mediaController = null;
+        }
     }
 
     private void initializeMediaController() {
@@ -73,115 +109,210 @@ public class PlayerActivity extends AppCompatActivity {
         controllerFuture.addListener(() -> {
             try {
                 mediaController = controllerFuture.get();
-                playerView.setPlayer(mediaController);
+                if (mediaController == null) return;
 
-                mediaController.addListener(new Player.Listener() {
-                    @Override
-                    public void onMediaItemTransition(@Nullable MediaItem mediaItem, int reason) {
-                        updateUiForCurrentTrack();
-                        Track currentTrack = getCurrentTrack();
-                        if (currentTrack != null) {
-                            recentsManager.addRecent(currentTrack);
-                        }
-                    }
-                });
+                mediaController.addListener(playerListener);
 
-                // If PlayerActivity is opened from a list, set the new playlist
-                if (tracks != null && !tracks.isEmpty()) {
+                // If the queue has been passed from another activity, set it to the controller.
+                if (!trackQueue.isEmpty()) {
                     ArrayList<MediaItem> mediaItems = new ArrayList<>();
-                    for (Track track : tracks) {
-                        MediaItem.Builder mediaItemBuilder = new MediaItem.Builder()
+                    for (Track track : trackQueue) {
+                        mediaItems.add(new MediaItem.Builder()
                                 .setUri(track.getData())
-                                .setMediaMetadata(new androidx.media3.common.MediaMetadata.Builder()
+                                .setMediaId(track.getData())
+                                .setMediaMetadata(new MediaMetadata.Builder()
                                         .setTitle(track.getTitle())
                                         .setArtist(track.getArtist())
                                         .setArtworkUri(Uri.parse(track.getAlbumArtUri()))
-                                        .build());
-                        mediaItems.add(mediaItemBuilder.build());
+                                        .build())
+                                .build());
                     }
                     mediaController.setMediaItems(mediaItems, currentTrackIndex, 0);
                     mediaController.prepare();
                     mediaController.play();
-                    // Clear tracks so it doesn't re-set the playlist on configuration change
-                    tracks = null; 
                 }
 
-                updateUiForCurrentTrack();
+                syncUiWithController();
 
             } catch (Exception e) {
                 e.printStackTrace();
+                Toast.makeText(this, "Error connecting to media service", Toast.LENGTH_SHORT).show();
             }
         }, MoreExecutors.directExecutor());
     }
 
-    @Override
-    protected void onStop() {
-        super.onStop();
-        if (mediaController != null) {
-            mediaController.release();
+    private final Player.Listener playerListener = new Player.Listener() {
+        @Override
+        public void onMediaItemTransition(@Nullable MediaItem mediaItem, int reason) {
+            syncUiWithController();
+            Track currentTrack = getCurrentTrack();
+            if (currentTrack != null) {
+                recentsManager.addRecent(currentTrack);
+            }
         }
+
+        @Override
+        public void onIsPlayingChanged(boolean isPlaying) {
+            playPauseButton.setImageResource(isPlaying ? R.drawable.ic_pause : R.drawable.ic_play);
+            if (isPlaying) {
+                handler.post(updateProgressAction);
+            } else {
+                handler.removeCallbacks(updateProgressAction);
+            }
+        }
+
+        @Override
+        public void onShuffleModeEnabledChanged(boolean shuffleModeEnabled) {
+            shuffleButton.setAlpha(shuffleModeEnabled ? 1.0f : 0.5f);
+        }
+
+        @Override
+        public void onRepeatModeChanged(int repeatMode) {
+            updateRepeatButton(repeatMode);
+        }
+
+        @Override
+        public void onPlaybackStateChanged(int playbackState) {
+            if (playbackState == Player.STATE_READY) {
+                updateDuration(mediaController.getDuration());
+            }
+        }
+    };
+
+    private void syncUiWithController() {
+        if (mediaController == null) return;
+        updateUiForCurrentTrack();
+        updateDuration(mediaController.getDuration());
+        updateRepeatButton(mediaController.getRepeatMode());
+        playPauseButton.setImageResource(mediaController.isPlaying() ? R.drawable.ic_pause : R.drawable.ic_play);
+        shuffleButton.setAlpha(mediaController.getShuffleModeEnabled() ? 1.0f : 0.5f);
+
+        updateProgressAction = () -> {
+            if (mediaController != null && mediaController.isPlaying()) {
+                long currentPosition = mediaController.getCurrentPosition();
+                playerSeekBar.setProgress((int) currentPosition);
+                currentTimeTextView.setText(formatDuration(currentPosition));
+            }
+            handler.postDelayed(updateProgressAction, 500);
+        };
+        handler.post(updateProgressAction);
     }
 
-    private void setupFavoriteButtonListener() {
-        favoriteButton.setOnClickListener(v -> {
-            Track currentTrack = getCurrentTrack();
-            if (currentTrack == null) {
-                Toast.makeText(this, "Không có bài hát nào đang phát", Toast.LENGTH_SHORT).show();
-                return;
+    private void setupButtonClickListeners() {
+        minimizePlayerButton.setOnClickListener(v -> finish());
+
+        playPauseButton.setOnClickListener(v -> {
+            if(mediaController == null) return;
+            if (mediaController.isPlaying()) {
+                mediaController.pause();
+            } else {
+                mediaController.play();
+            }
+        });
+
+        nextButton.setOnClickListener(v -> {
+            if(mediaController != null) mediaController.seekToNextMediaItem();
+        });
+
+        previousButton.setOnClickListener(v -> {
+            if(mediaController != null) mediaController.seekToPreviousMediaItem();
+        });
+
+        shuffleButton.setOnClickListener(v -> {
+            if(mediaController != null) mediaController.setShuffleModeEnabled(!mediaController.getShuffleModeEnabled());
+        });
+
+        repeatButton.setOnClickListener(v -> {
+            if(mediaController == null) return;
+            int nextRepeatMode = (mediaController.getRepeatMode() + 1) % 3;
+            mediaController.setRepeatMode(nextRepeatMode);
+        });
+
+        playerSeekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (fromUser) {
+                    currentTimeTextView.setText(formatDuration(progress));
+                }
             }
 
-            if (favoritesManager.isFavorite(currentTrack)) {
-                favoritesManager.removeFavorite(currentTrack);
-                favoriteButton.setImageResource(android.R.drawable.btn_star_big_off);
-            } else {
-                favoritesManager.addFavorite(currentTrack);
-                favoriteButton.setImageResource(android.R.drawable.btn_star_big_on);
+            @Override
+            public void onStartTrackingTouch(SeekBar seekBar) {
+                handler.removeCallbacks(updateProgressAction);
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {
+                if(mediaController != null) {
+                    mediaController.seekTo(seekBar.getProgress());
+                    handler.post(updateProgressAction);
+                }
             }
         });
     }
 
     private void updateUiForCurrentTrack() {
-        Track currentTrack = getCurrentTrack();
-        if (currentTrack == null) {
-            // Try to find track info from MediaController metadata
-            if (mediaController != null && mediaController.getCurrentMediaItem() != null) {
-                MediaItem mediaItem = mediaController.getCurrentMediaItem();
-                trackTitleTextView.setText(mediaItem.mediaMetadata.title);
-                trackArtistTextView.setText(mediaItem.mediaMetadata.artist);
-                Glide.with(this).load(mediaItem.mediaMetadata.artworkUri).into(albumArtImageView);
-                // You might need a way to get the full Track object to check favorite status
-            }
+        if (mediaController == null) return;
+        MediaItem mediaItem = mediaController.getCurrentMediaItem();
+        if (mediaItem == null) {
+            trackTitleTextView.setText("Chưa chọn bài hát");
+            trackArtistTextView.setText("");
+            albumArtImageView.setImageResource(R.mipmap.ic_launcher);
             return;
         }
 
-        trackTitleTextView.setText(currentTrack.getTitle());
-        trackArtistTextView.setText(currentTrack.getArtist());
+        MediaMetadata metadata = mediaItem.mediaMetadata;
+        trackTitleTextView.setText(metadata.title);
+        trackArtistTextView.setText(metadata.artist);
 
-        Uri albumArtUri = Uri.parse(currentTrack.getAlbumArtUri());
         Glide.with(this)
-                .load(albumArtUri)
+                .load(metadata.artworkUri)
                 .placeholder(R.mipmap.ic_launcher)
                 .error(R.mipmap.ic_launcher)
                 .into(albumArtImageView);
-
-        if (favoritesManager.isFavorite(currentTrack)) {
-            favoriteButton.setImageResource(android.R.drawable.btn_star_big_on);
-        } else {
-            favoriteButton.setImageResource(android.R.drawable.btn_star_big_off);
+    }
+    
+    private void updateDuration(long duration) {
+        if (duration > 0) {
+            playerSeekBar.setMax((int) duration);
+            totalTimeTextView.setText(formatDuration(duration));
         }
     }
 
+    private void updateRepeatButton(int repeatMode) {
+         switch (repeatMode) {
+            case Player.REPEAT_MODE_ONE:
+                repeatButton.setAlpha(1.0f);
+                repeatButton.setImageResource(R.drawable.ic_repeat_one);
+                break;
+            case Player.REPEAT_MODE_ALL:
+                repeatButton.setAlpha(1.0f);
+                repeatButton.setImageResource(R.drawable.ic_repeat);
+                break;
+            default: // REPEAT_MODE_OFF
+                repeatButton.setAlpha(0.5f);
+                repeatButton.setImageResource(R.drawable.ic_repeat);
+                break;
+        }
+    }
+
+    private String formatDuration(long durationMs) {
+        long seconds = (durationMs / 1000) % 60;
+        long minutes = (durationMs / (1000 * 60)) % 60;
+        return String.format(Locale.getDefault(), "%d:%02d", minutes, seconds);
+    }
+
     private Track getCurrentTrack() {
-        if (mediaController == null) return null;
-        
+        if (mediaController == null || trackQueue.isEmpty()) return null;
+
         MediaItem currentItem = mediaController.getCurrentMediaItem();
-        if (currentItem == null) return null;
-        
-        return new Track(
-            currentItem.mediaMetadata.title != null ? currentItem.mediaMetadata.title.toString() : "",
-            currentItem.mediaMetadata.artist != null ? currentItem.mediaMetadata.artist.toString() : "",
-            currentItem.mediaId != null ? currentItem.mediaId : "",
-            currentItem.mediaMetadata.artworkUri != null ? currentItem.mediaMetadata.artworkUri.toString() : ""
-        );
+        if (currentItem == null || currentItem.mediaId == null) return null;
+
+        for (Track track : trackQueue) {
+            if (Objects.equals(track.getData(), currentItem.mediaId)) {
+                return track;
+            }
+        }
+        return null;
     }
 }
