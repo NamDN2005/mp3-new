@@ -17,6 +17,7 @@ import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.media3.common.MediaItem;
+import androidx.media3.common.MediaMetadata;
 import androidx.media3.session.MediaController;
 import androidx.media3.session.SessionToken;
 import androidx.recyclerview.widget.RecyclerView;
@@ -66,11 +67,13 @@ public class TrackAdapter extends RecyclerView.Adapter<TrackAdapter.TrackViewHol
         holder.optionsMenu.setOnClickListener(v -> showPopupMenu(v, track));
 
         holder.itemView.setOnClickListener(v -> {
-            playTracks(new ArrayList<>(tracks), position);
+            ArrayList<Track> tracksToPlay = new ArrayList<>(tracks);
             Intent intent = new Intent(context, PlayerActivity.class);
-            // No need to pass extras, PlayerActivity will connect to the service
+            intent.putExtra("tracks", tracksToPlay);  // Track phải Serializable
+            intent.putExtra("currentTrackIndex", position);
             context.startActivity(intent);
         });
+
     }
 
     private void showPopupMenu(View view, Track track) {
@@ -135,7 +138,8 @@ public class TrackAdapter extends RecyclerView.Adapter<TrackAdapter.TrackViewHol
                 for (Track track : tracksToPlay) {
                     MediaItem.Builder mediaItemBuilder = new MediaItem.Builder()
                             .setUri(track.getData())
-                            .setMediaMetadata(new androidx.media3.common.MediaMetadata.Builder()
+                            .setMediaId(track.getData()) // <--- thêm dòng này
+                            .setMediaMetadata(new MediaMetadata.Builder()
                                     .setTitle(track.getTitle())
                                     .setArtist(track.getArtist())
                                     .setArtworkUri(Uri.parse(track.getAlbumArtUri()))

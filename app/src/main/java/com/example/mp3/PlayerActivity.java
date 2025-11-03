@@ -83,6 +83,7 @@ public class PlayerActivity extends AppCompatActivity {
             currentTrackIndex = getIntent().getIntExtra("currentTrackIndex", 0);
         }
 
+
         setupButtonClickListeners();
     }
 
@@ -131,6 +132,7 @@ public class PlayerActivity extends AppCompatActivity {
                     mediaController.prepare();
                     mediaController.play();
                 }
+
 
                 syncUiWithController();
 
