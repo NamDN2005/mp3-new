@@ -79,10 +79,9 @@ public class MainActivity extends AppCompatActivity implements PlaylistAdapter.O
     private final ActivityResultLauncher<String> requestPermissionLauncher =
             registerForActivityResult(new ActivityResultContracts.RequestPermission(), isGranted -> {
                 if (isGranted) {
-                    Toast.makeText(this, "Permission granted!", Toast.LENGTH_SHORT).show();
                     scanForMusic();
                 } else {
-                    Toast.makeText(this, "Permission denied. Cannot access media files.", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, "Thiếu quyền truy cập nhạc từ thiết bị", Toast.LENGTH_SHORT).show();
                 }
             });
 
